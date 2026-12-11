@@ -40,6 +40,7 @@ from .const import (
     FILTER_START_DELAY_S,
     LAST_ACTION_MAX,
     STATUS_DELAY_S,
+    WATCHDOG_RAN_GRACE_S,
     CleaningPhase,
     HeatAction,
     Mode,
@@ -87,6 +88,7 @@ class UdespaController:
         self.last_action: str | None = None
         self.last_action_at: datetime | None = None
         self.last_sync_at: datetime | None = None
+        self._hp_ran_at: datetime | None = None
         # The last 50 records, in memory: handy when comparing watch-only output.
         self.recent: deque[str] = deque(maxlen=50)
         self.actuators = Actuators(
@@ -512,7 +514,7 @@ class UdespaController:
         elif entity_id == s.circulation:
             self._on_circulation(old, new)
         elif entity_id == s.heat_pump_power:
-            self._on_heat_pump_power(new)
+            self._on_heat_pump_power(old, new)
         elif entity_id == s.heat_pump:
             self.mode_keeper.adopt(self.reader.hp_preset())
         elif entity_id in (s.filter_cycle_1, s.filter_cycle_2):
@@ -566,10 +568,14 @@ class UdespaController:
         elif new_value == STATE_OFF:
             self._decide(Trigger.CIRCULATION_OFF)
 
-    def _on_heat_pump_power(self, new: State | None) -> None:
+    def _on_heat_pump_power(self, old: State | None, new: State | None) -> None:
         """A7 outside a job: the pump came back by itself."""
-        power = as_float(new.state) if new is not None else None
-        if self.state.failure_open and heat_pump_running(power, self.settings.hp_on_w):
+        on_w = self.settings.hp_on_w
+        was_running = heat_pump_running(as_float(old.state) if old else None, on_w)
+        running = heat_pump_running(as_float(new.state) if new else None, on_w)
+        if was_running or running:
+            self._hp_ran_at = dt_util.utcnow()
+        if running and self.state.failure_open:
             self._spawn(self.heat_pump.async_recover(), "recover")
 
     def _on_outdoor(self, old: State | None, new: State | None) -> None:
@@ -685,6 +691,8 @@ class UdespaController:
             margin=s.backup_margin,
             hp_power=self.reader.hp_power(),
             on_w=s.hp_on_w,
+            ran_ago=None if self._hp_ran_at is None else now - self._hp_ran_at,
+            grace=timedelta(seconds=WATCHDOG_RAN_GRACE_S),
         ):
             self.heat_pump.start_watchdog_backup(
                 f"varmepumpen trækker ikke strøm efter "
