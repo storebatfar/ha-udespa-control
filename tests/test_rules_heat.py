@@ -198,11 +198,17 @@ WATCH = {
     "margin": 0.5,
     "hp_power": 8.0,
     "on_w": 500,
+    "ran_ago": None,
+    "grace": timedelta(minutes=10),
 }
 
 
 def test_watchdog_acts_on_a_silent_heat_pump():
     assert watchdog_should_act(**WATCH)
+
+
+def test_watchdog_acts_once_the_last_run_is_older_than_the_grace():
+    assert watchdog_should_act(**{**WATCH, "ran_ago": timedelta(minutes=11)})
 
 
 @pytest.mark.parametrize(
@@ -216,6 +222,7 @@ def test_watchdog_acts_on_a_silent_heat_pump():
         {"setpoint": None},
         {"hp_power": 900.0},
         {"hp_power": None},
+        {"ran_ago": timedelta(minutes=4)},
     ],
 )
 def test_watchdog_stays_quiet(change):

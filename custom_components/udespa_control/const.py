@@ -211,6 +211,9 @@ VERIFY_POLL_S: Final = 15  # one verification step; retry window / 15 = attempts
 # longer than the gap that failed; the next real lock-up will tell. The
 # compressor starts 85-96 s after "heat".
 RESTART_REST_S: Final = 600
+# A defrost drops the heat pump to ~200 W for ~4 min (measured 2026-12-11 at 2 °C);
+# the watchdog must not take that for a heat pump that won't start.
+WATCHDOG_RAN_GRACE_S: Final = 600
 RESTART_VERIFY_S: Final = 180
 HEAD_START_OFF_ATTEMPTS: Final = 3
 # The compressor starts 85-96 s after "on". A head-start off at 70 s is checked

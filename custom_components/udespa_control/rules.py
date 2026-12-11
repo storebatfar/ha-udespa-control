@@ -172,10 +172,17 @@ def watchdog_should_act(
     margin: float,
     hp_power: float | None,
     on_w: float,
+    ran_ago: timedelta | None,
+    grace: timedelta,
 ) -> bool:
-    """A6. circulation_on_for is None while circulation is off."""
+    """A6. circulation_on_for is None while circulation is off.
+
+    ran_ago is the time since the heat pump last drew running power (None:
+    not seen since start-up).
+    """
     return (
         not failure_open
+        and (ran_ago is None or ran_ago >= grace)
         and circulation_on_for is not None
         and circulation_on_for >= min_circulation
         and backup_needed(temperature, setpoint, margin)

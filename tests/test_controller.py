@@ -233,6 +233,46 @@ async def test_watchdog_fires_after_ten_minutes_of_cold_silent_circulation(
     assert controller.status is Status.FAULT
 
 
+async def test_watchdog_leaves_a_defrost_alone(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, tub: FakeTub, make_controller
+):
+    """2026-12-11: a defrost after 40 min at full power drew ~200 W for ~4 min."""
+    controller = await make_controller()
+    tub.spa(temperature=35.0)
+    tub.circulation(True)
+    await advance(hass, freezer, 60, step=10)
+    tub.spa(action="heating")
+    await advance(hass, freezer, 90, step=10)
+    tub.hp_power(2200)
+    await advance(hass, freezer, 900, step=30)
+    assert tub.hp_modes() == ["heat"]
+    tub.hp_power(200)
+    await advance(hass, freezer, 240, step=10)
+    tub.hp_power(2200)
+    await advance(hass, freezer, 600, step=30)
+    assert tub.hp_modes() == ["heat"]
+    assert tub.heater_commands() == []
+    assert not controller.failure_open
+
+
+async def test_watchdog_acts_when_the_heat_pump_stays_down_past_the_grace(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, tub: FakeTub, make_controller
+):
+    await make_controller()
+    tub.spa(temperature=35.0)
+    tub.circulation(True)
+    await advance(hass, freezer, 60, step=10)
+    tub.spa(action="heating")
+    await advance(hass, freezer, 90, step=10)
+    tub.hp_power(2200)
+    await advance(hass, freezer, 900, step=30)
+    tub.hp_power(8)
+    await advance(hass, freezer, 540, step=30)
+    assert tub.hp_modes() == ["heat"]
+    await advance(hass, freezer, 360, step=30)
+    assert tub.hp_modes() == ["heat", "off"]  # the restart before any backup
+
+
 async def test_watchdog_toggle_off(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, tub: FakeTub, make_controller
 ):
